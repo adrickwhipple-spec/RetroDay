@@ -1,0 +1,50 @@
+name: Build RetroDay APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ["main"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Find the project (unzip if needed)
+        run: |
+          echo "Files in the repository:"
+          find . -type f -not -path './.git/*'
+          if [ ! -f settings.gradle ]; then
+            for z in *.zip; do
+              if [ -f "$z" ]; then mkdir -p "unzipped/${z%.zip}"; unzip -o -q "$z" -d "unzipped/${z%.zip}"; fi
+            done
+          fi
+          SETTINGS=$(find . -name settings.gradle -not -path './.git/*' -print -quit)
+          if [ -z "$SETTINGS" ]; then
+            echo "::error::No settings.gradle found. Upload RetroDay_Source_Files.zip to the top of the repository."
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname "$SETTINGS")" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          gradle-version: '8.9'
+
+      - name: Build debug APK
+        run: gradle -p "$PROJECT_DIR" assembleDebug --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v6
+        with:
+          name: RetroDay-debug-apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
